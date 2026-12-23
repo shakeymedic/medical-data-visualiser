@@ -1,0 +1,8 @@
+{
+  "name": "medical-data-visualiser",
+  "private": true,
+  "description": "Medical data visualiser. The tool itself is static HTML; this file only runs the tests.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}
