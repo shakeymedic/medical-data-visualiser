@@ -285,7 +285,9 @@
             const { baselineRisk, treatmentRisk } = state.nnt;
             const arr = baselineRisk - treatmentRisk;
             if (arr <= 0) return null;
-            return Math.round(100 / arr);
+            // NNT is always rounded up (a fraction of a patient cannot be treated); the small
+            // allowance stops float error, e.g. 0.3 - 0.1, turning 500 into 501.
+            return Math.ceil(100 / arr - 1e-9);
         }
 
         function calculateRelativeRisk() {
@@ -320,13 +322,17 @@
 
             const logOddsToY = logOdds => padding.top + plotHeight * (1 - (logOdds - minLogOdds) / logOddsRange);
             const probToY = p => logOddsToY(probToLogOdds(p));
+            // Fagan nomogram: the pre-test axis runs the other way up (high probability at the
+            // bottom) and the likelihood ratio axis, half way between, uses half the log scale.
+            // Then post-test log-odds = pre-test log-odds + log(LR), so a straight line from the
+            // pre-test value through the LR always lands on the post-test value.
+            const preProbToY = p => logOddsToY(-probToLogOdds(p));
             
             const lrToY = val => {
                 const centerY = logOddsToY(0); // y-coordinate for 50% probability (log-odds = 0)
                 const logLR = Math.log(val);
                 const scale = plotHeight / logOddsRange;
-                // For a proper Fagan nomogram, the LR axis uses the full scale, not half
-                return centerY - scale * logLR;
+                return centerY - scale * logLR / 2;
             };
             
             let html = `<svg width="100%" viewBox="0 0 ${svgWidth} ${svgHeight}" class="mx-auto" style="font-family: sans-serif;">`;
@@ -336,9 +342,9 @@
             ['pre', 'lr', 'post'].forEach(key => html += `<line x1="${axisX[key]}" y1="${padding.top}" x2="${axisX[key]}" y2="${svgHeight - padding.bottom}" stroke="#9ca3af" />`);
             
             probTicks.forEach(p => {
-                const y = probToY(p);
-                html += `<line x1="${axisX.pre - 5}" y1="${y}" x2="${axisX.pre}" y2="${y}" stroke="#4b5563" />`;
-                html += `<text x="${axisX.pre - 8}" y="${y + 4}" font-size="10" text-anchor="end">${p}</text>`;
+                const y = probToY(p), yPreTick = preProbToY(p);
+                html += `<line x1="${axisX.pre - 5}" y1="${yPreTick}" x2="${axisX.pre}" y2="${yPreTick}" stroke="#4b5563" />`;
+                html += `<text x="${axisX.pre - 8}" y="${yPreTick + 4}" font-size="10" text-anchor="end">${p}</text>`;
                 html += `<line x1="${axisX.post}" y1="${y}" x2="${axisX.post + 5}" y2="${y}" stroke="#4b5563" />`;
                 html += `<text x="${axisX.post + 8}" y="${y + 4}" font-size="10" text-anchor="start">${p}</text>`;
             });
@@ -350,7 +356,7 @@
             });
 
             if (postTestProb !== null) {
-                const yPre = probToY(preTestProb);
+                const yPre = preProbToY(preTestProb);
                 const yPost = probToY(postTestProb);
                 // Calculate the actual LR from the probabilities
                 const preOdds = preTestProb / (100 - preTestProb);
