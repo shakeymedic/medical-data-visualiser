@@ -1,8 +1,7 @@
 // Checks the sums behind each tab of the data visualiser: 2x2 table from sensitivity,
 // specificity and prevalence; NNT; relative versus absolute risk; post-test probability from
 // pre-test probability and likelihood ratio (Bayes); and the Fagan nomogram drawing.
-// Tests marked "todo" record a place where the tool differs from the usual convention:
-// they are reported but do not fail the run until someone decides.
+// NNT is rounded up, and the nomogram line passes through the LR dot (both fixed 23 Dec 2026):
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage, closeBrowser } from './helpers.mjs';
@@ -30,8 +29,9 @@ test('NNT is 100 divided by the absolute risk reduction; no benefit gives none',
     assert.equal(await run(() => { Object.assign(state.nnt, { baselineRisk: 6, treatmentRisk: 6 }); return calculateNNT(); }), null);
 });
 
-test('NNT is rounded up to the next whole patient (ARR 3% gives 34)', { todo: 'tool rounds to the nearest whole number, so ARR 3% (33.3) shows 33' }, async () => {
+test('NNT is rounded up to the next whole patient (ARR 3% gives 34)', async () => {
     assert.equal(await run(() => { Object.assign(state.nnt, { baselineRisk: 10, treatmentRisk: 7 }); return calculateNNT(); }), 34);
+    assert.equal(await run(() => { Object.assign(state.nnt, { baselineRisk: 0.3, treatmentRisk: 0.1 }); return calculateNNT(); }), 500);
 });
 
 test('relative risk reduction 50% of a 10% baseline is 5 points, new risk 5%', async () => {
@@ -78,6 +78,8 @@ test('nomogram: with a likelihood ratio of 1 the dot sits on the line', async ()
     assert.ok(await nomogramGap(50, 1) < 1);
 });
 
-test('nomogram: the likelihood ratio dot sits on the line for any pre-test probability', { todo: 'the likelihood ratio dot is plotted at full log scale, so it is off the red line unless LR is 1 (about 49 px off for 20% and LR 5); a Fagan nomogram inverts the post-test axis and uses half the log scale for LR' }, async () => {
-    assert.ok(await nomogramGap(20, 5) < 1, `gap ${await nomogramGap(20, 5)} px`);
+test('nomogram: the likelihood ratio dot sits on the line for any pre-test probability', async () => {
+    for (const [pre, lr] of [[20, 5], [50, 10], [5, 0.1], [90, 0.2], [1, 100]]) {
+        assert.ok(await nomogramGap(pre, lr) < 1, `pre ${pre}% LR ${lr}: gap ${await nomogramGap(pre, lr)} px`);
+    }
 });
